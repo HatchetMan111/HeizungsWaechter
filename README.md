@@ -52,8 +52,10 @@ entities:
 ```
 
 **Features der Card:** animierter Flammen-Status, live tickende Session-Laufzeit,
-Kacheln für Heute / Monat / Gesamt, Brennstoffverbrauch, dunkel/hell-fähig via
-HA-Theme-Variablen, responsiv (Container-Query), `prefers-reduced-motion`-Unterstützung.
+Temperatur-Gauge Richtung Schwellwert, Kacheln für Heute / Monat / Gesamt,
+Brennstoffverbrauch, Geräte-Umschalter bei mehreren HeizungsWächter-Geräten,
+dunkel/hell-fähig via HA-Theme-Variablen, responsiv (Container-Query),
+`prefers-reduced-motion`-Unterstützung.
 
 ### Card selbst bauen
 
@@ -125,6 +127,12 @@ Das SONOFF SNZB-02LD IP65 Thermometer wird einfach in die vorhandene Messbohrung
 ---
 
 ## 📋 Changelog
+
+### 1.3.1
+- 🐛 **Fix Card:** Laufzeit-Rundung „1 h 60 min" → korrekt „2 h 0 min"
+- 🐛 **Fix Card:** Sekundentakt läuft nur noch bei brennendem Brenner (weniger Re-Renders), Intl-Formatter werden gecacht
+- 🐛 **Fix Card:** Fehlgeschlagene Geräte-Erkennung wird jetzt automatisch wiederholt (Retry + Reconnect), Chip zeigt „Kein Status" statt fälschlich „Aus", Temperatur-Einheit kommt aus dem Sensor
+- ✨ **Neu Card:** Temperatur-Gauge Richtung Schwellwert (Rot-Verlauf ab 85 %), Brennerleistung im Header, Geräte-Umschalter bei mehreren HeizungsWächter-Geräten
 
 ### 1.3.0
 - 🖼️ **Neue Lovelace-Card** (React + Vite): automatische Entity-Erkennung, Live-Session-Ticker, Theme-Unterstützung

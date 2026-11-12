@@ -156,6 +156,61 @@ ha-card {
   font-variant-numeric: tabular-nums;
 }
 
+/* ── Geräte-Umschalter ─────────────────────────────────────── */
+.hw-device-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 8px;
+}
+
+.hw-device {
+  font: inherit;
+  font-size: 0.8em;
+  font-weight: 600;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
+  background: transparent;
+  color: var(--hw-muted);
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+.hw-device:hover {
+  color: var(--primary-text-color);
+}
+
+.hw-device.active {
+  background: var(--hw-accent-dim);
+  border-color: transparent;
+  color: var(--hw-accent);
+}
+
+/* ── Temperatur-Gauge ──────────────────────────────────────── */
+.hw-gauge {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--secondary-background-color, rgba(0, 0, 0, 0.08));
+  overflow: hidden;
+  margin: 0 2px 4px;
+}
+
+.hw-gauge-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--hw-accent);
+  transition: width 0.6s ease;
+}
+
+.hw-gauge-fill.hot {
+  background: linear-gradient(
+    90deg,
+    var(--hw-accent),
+    var(--error-color, #f44336)
+  );
+}
+
 /* ── Sektionen / Kacheln ───────────────────────────────────── */
 .hw-section {
   padding-top: 8px;
@@ -181,6 +236,7 @@ ha-card {
   border-radius: 10px;
   padding: 8px 10px;
   min-width: 0;
+  transition: background 0.2s ease;
 }
 
 .hw-tile-label {

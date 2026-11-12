@@ -85,35 +85,55 @@ function TileRow({ title, tiles }) {
 
 // ── Haupt-Card ───────────────────────────────────────────────────────────────
 
+// Intl-Formatter sind teuer – pro Sprache/Stellenzahl nur einmal erzeugen,
+// da die Card im Sekundentakt neu rendert.
+const FORMATTERS = new Map();
+function numberFormatter(lang, digits) {
+  const key = `${lang}|${digits}`;
+  let f = FORMATTERS.get(key);
+  if (!f) {
+    f = new Intl.NumberFormat(lang, {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    });
+    FORMATTERS.set(key, f);
+  }
+  return f;
+}
+
 function Card({ hass, config }) {
   const [devices, setDevices] = useState(null);
   const [failed, setFailed] = useState(false);
+  const [selectedId, setSelectedId] = useState(null);
   const [, forceTick] = useState(0);
+  const devicesRef = useRef(null);
 
-  // Geräte-Erkennung: einmal beim Mounten
+  // Geräte-Erkennung: beim Mounten und erneut, wenn die WebSocket-Verbindung
+  // (re)aufgebaut wird. Ein verspäteter Retry fängt Races beim Dashboard-Load ab.
   useEffect(() => {
     let alive = true;
-    discoverDevices(hass)
-      .then((d) => {
-        if (alive) {
+    const attempt = () =>
+      discoverDevices(hass)
+        .then((d) => {
+          if (!alive) return;
+          devicesRef.current = d;
           setDevices(d);
           setFailed(false);
-        }
-      })
-      .catch(() => {
-        if (alive) setFailed(true);
-      });
+        })
+        .catch(() => {
+          // Nur als Fehler melden, wenn nie erfolgreich geladen wurde –
+          // ein fehlgeschlagener Retry soll eine funktionierende Card
+          // nicht ins Fehlerbild werfen.
+          if (alive && devicesRef.current === null) setFailed(true);
+        });
+    attempt();
+    const retry = setTimeout(attempt, 5000);
     return () => {
       alive = false;
+      clearTimeout(retry);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Sekundentakt für die laufende Brenner-Session
-  useEffect(() => {
-    const id = setInterval(() => forceTick((t) => t + 1), 1000);
-    return () => clearInterval(id);
-  }, []);
+  }, [hass.connected]);
 
   // Manuell konfigurierte Entities überschreiben die Auto-Erkennung
   const manual = config.entities && typeof config.entities === "object" ? config.entities : null;
@@ -126,8 +146,12 @@ function Card({ hass, config }) {
       );
       if (found) return found;
     }
+    if (selectedId) {
+      const found = devices.find((d) => d.id === selectedId);
+      if (found) return found;
+    }
     return devices[0];
-  }, [devices, config.device]);
+  }, [devices, config.device, selectedId]);
 
   const entityMap = manual || (device && device.map) || {};
 
@@ -152,17 +176,15 @@ function Card({ hass, config }) {
   };
 
   const lang = hass.language || "de";
-  const nf = (value, digits) =>
-    new Intl.NumberFormat(lang, {
-      minimumFractionDigits: digits,
-      maximumFractionDigits: digits,
-    }).format(value);
+  const nf = (value, digits) => numberFormatter(lang, digits).format(value);
 
   const fmtMinutes = (mins) => {
     if (mins == null) return "–";
     if (mins < 60) return `${nf(mins, 0)} min`;
-    const h = Math.floor(mins / 60);
-    const m = Math.round(mins % 60);
+    // Erst auf Minuten runden, dann teilen – sonst kann "1 h 60 min" entstehen.
+    const total = Math.round(mins);
+    const h = Math.floor(total / 60);
+    const m = total % 60;
     return `${nf(h, 0)} h ${nf(m, 0)} min`;
   };
 
@@ -185,10 +207,28 @@ function Card({ hass, config }) {
   const burnerOn = Boolean(statusRaw && statusRaw.state === "AN");
   const sensorOffline = hasStatusEntity && !statusRaw;
 
+  // Sekundentakt nur, solange der Brenner läuft
+  useEffect(() => {
+    if (!burnerOn) return undefined;
+    const id = setInterval(() => forceTick((t) => t + 1), 1000);
+    return () => clearInterval(id);
+  }, [burnerOn]);
+
   const temp = num("temperatur");
+  const tempUnit = unitOf("temperatur") || "°C";
   const threshold =
     statusRaw && statusRaw.attributes
       ? statusRaw.attributes["schwellwert_°C"]
+      : null;
+  const powerKw =
+    statusRaw && statusRaw.attributes
+      ? statusRaw.attributes["brennerleistung_kW"]
+      : null;
+
+  // Auslastung Richtung Schwellwert: null, wenn nicht berechenbar
+  const gaugePct =
+    temp != null && threshold != null && threshold > 0
+      ? Math.min(100, Math.max(0, (temp / threshold) * 100))
       : null;
 
   // Laufende Session: Basis aus dem Sensor, Sekunden lokal weiterlaufen lassen
@@ -293,6 +333,13 @@ function Card({ hass, config }) {
   }
 
   const title = config.title || (device && device.name) || "HeizungsWächter";
+  const statusLabel = sensorOffline
+    ? "Sensor offline"
+    : burnerOn
+      ? "Brennt"
+      : hasStatusEntity
+        ? "Aus"
+        : "Kein Status";
 
   return (
     <ha-card>
@@ -308,27 +355,56 @@ function Card({ hass, config }) {
             }`}
           >
             <span className="hw-dot" />
-            {sensorOffline ? "Sensor offline" : burnerOn ? "Brennt" : "Aus"}
+            {statusLabel}
           </div>
         </div>
+
+        {/* Geräte-Umschalter, falls mehrere HeizungsWächter eingerichtet sind */}
+        {!manual && !config.device && devices && devices.length > 1 && (
+          <div className="hw-device-picker">
+            {devices.map((d) => (
+              <button
+                key={d.id}
+                type="button"
+                className={`hw-device${device && d.id === device.id ? " active" : ""}`}
+                aria-pressed={Boolean(device && d.id === device.id)}
+                onClick={() => setSelectedId(d.id)}
+              >
+                {d.name}
+              </button>
+            ))}
+          </div>
+        )}
 
         <div className="hw-temp-row">
           <div className="hw-temp">
             <span className="hw-temp-value">
               {temp == null ? "–" : nf(temp, 1)}
             </span>
-            <span className="hw-temp-unit">°C</span>
+            <span className="hw-temp-unit">{tempUnit}</span>
           </div>
           <div className="hw-temp-info">
             <div className="hw-temp-label">Ofenrohr</div>
             {threshold != null && (
               <div className="hw-sub">Schwellwert {nf(threshold, 0)} °C</div>
             )}
+            {burnerOn && powerKw != null && (
+              <div className="hw-sub">Brennerleistung {nf(powerKw, 1)} kW</div>
+            )}
             {burnerOn && (
               <div className="hw-session">Brennt seit {fmtSession(sessionSec)}</div>
             )}
           </div>
         </div>
+
+        {gaugePct != null && (
+          <div className="hw-gauge" role="presentation">
+            <div
+              className={`hw-gauge-fill${gaugePct >= 85 ? " hot" : ""}`}
+              style={{ width: `${Math.round(gaugePct)}%` }}
+            />
+          </div>
+        )}
 
         <TileRow title="Heute" tiles={tilesToday} />
         <TileRow title="Monat" tiles={tilesMonth} />
