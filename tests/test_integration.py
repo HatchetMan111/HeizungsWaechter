@@ -413,9 +413,9 @@ def test_sensor_metadata_follow_ha_rules(env):
     )
     # Alle Sensoren nutzen Entity-Translations
     assert sensor_mod._Base._attr_has_entity_name is True
-    assert sensor_mod._FUEL_DEVICE_CLASS["heizoel"].value == "volume"
-    assert sensor_mod._FUEL_DEVICE_CLASS["erdgas"].value == "gas"
-    assert sensor_mod._FUEL_DEVICE_CLASS["pellets"].value == "weight"
+    assert const_mod.FUEL_DEVICE_CLASS["heizoel"] == "volume"
+    assert const_mod.FUEL_DEVICE_CLASS["erdgas"] == "gas"
+    assert const_mod.FUEL_DEVICE_CLASS["pellets"] == "weight"
     # Status-Attribute snake_case
     env.set_sensor("70")
     env.setup()

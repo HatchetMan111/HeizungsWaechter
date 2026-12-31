@@ -8,10 +8,19 @@ from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.config_validation import config_entry_only_config_schema
 from homeassistant.helpers.typing import ConfigType
 
-from .const import CONF_TEMPERATURE_SENSOR, DOMAIN, PLATFORMS, VERSION
+from .const import (
+    CONF_FUEL_TYPE,
+    CONF_TEMPERATURE_SENSOR,
+    DEFAULT_FUEL_TYPE,
+    DOMAIN,
+    FUEL_DEVICE_CLASS,
+    PLATFORMS,
+    VERSION,
+)
 from .coordinator import HeizungsWaechterCoordinator
 
 _LOGGER = logging.getLogger(__name__)
@@ -80,6 +89,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Options geändert – Integration neu laden."""
+    _async_reset_stale_volume_units(hass, entry)
     sensor = {**entry.data, **entry.options}.get(CONF_TEMPERATURE_SENSOR)
     if sensor:
         new_unique_id = f"{DOMAIN}_{sensor}"
@@ -95,3 +105,29 @@ async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> Non
                 # Task übernimmt dann den eigentlichen Reload.
                 return
     await hass.config_entries.async_reload(entry.entry_id)
+
+
+def _async_reset_stale_volume_units(
+    hass: HomeAssistant, entry: ConfigEntry
+) -> None:
+    """Nach einem Brennstoffwechsel alte Einheiten-Overrides entfernen.
+
+    HA speichert Einheit/Device-Class eines Sensors in der Entity-Registry und
+    würde nach Heizöl → Erdgas weiter in Litern rechnen (418 L statt 0,418 m³).
+    """
+    cfg = {**entry.data, **entry.options}
+    fuel = str(cfg.get(CONF_FUEL_TYPE, DEFAULT_FUEL_TYPE))
+    expected_class = FUEL_DEVICE_CLASS.get(fuel)
+    registry = er.async_get(hass)
+    for suffix in ("volumen_heute", "volumen_monat", "volumen_gesamt"):
+        entity_id = registry.async_get_entity_id(
+            "sensor", DOMAIN, f"{entry.entry_id}_{suffix}"
+        )
+        if not entity_id:
+            continue
+        reg_entry = registry.async_get(entity_id)
+        if reg_entry is None or reg_entry.original_device_class == expected_class:
+            continue
+        registry.async_update_entity_options(entity_id, "sensor.private", None)
+        registry.async_update_entity_options(entity_id, "sensor", None)
+        registry.async_update_entity(entity_id, unit_of_measurement=None)

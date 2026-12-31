@@ -47,6 +47,14 @@ FUEL_UNIT = {
 # Brennstoffe mit HA device_class GAS (m³ → Energie-Dashboard)
 FUEL_GAS_TYPES = {"erdgas"}
 
+# HA device_class je Brennstoff (für Volumen-/Masse-/Gassensoren)
+FUEL_DEVICE_CLASS = {
+    "heizoel": "volume",
+    "erdgas": "gas",
+    "fluessiggas": "weight",
+    "pellets": "weight",
+}
+
 # Speicher
 STORAGE_VERSION = 1
 STORAGE_KEY = f"{DOMAIN}.statistics"

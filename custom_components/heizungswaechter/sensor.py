@@ -24,6 +24,7 @@ from .const import (
     CONF_TEMP_THRESHOLD,
     DEFAULT_FUEL_TYPE,
     DOMAIN,
+    FUEL_DEVICE_CLASS,
     FUEL_TYPES,
     FUEL_UNIT,
     VERSION,
@@ -370,13 +371,6 @@ class TaktungenGesamtSensor(_Base):
 
 # ── Volumen / Masse ───────────────────────────────────────────────────────────
 
-_FUEL_DEVICE_CLASS = {
-    "heizoel": SensorDeviceClass.VOLUME,
-    "erdgas": SensorDeviceClass.GAS,
-    "fluessiggas": SensorDeviceClass.WEIGHT,
-    "pellets": SensorDeviceClass.WEIGHT,
-}
-
 _FUEL_ICON = {
     "heizoel": "mdi:barrel",
     "erdgas": "mdi:meter-gas",
@@ -392,7 +386,10 @@ class _VolumeBase(_Base):
         super().__init__(c, e, suffix)
         fuel = _fuel(e)
         self._attr_native_unit_of_measurement = FUEL_UNIT.get(fuel, "L")
-        self._attr_device_class = _FUEL_DEVICE_CLASS.get(fuel)
+        device_class = FUEL_DEVICE_CLASS.get(fuel)
+        self._attr_device_class = (
+            SensorDeviceClass(device_class) if device_class else None
+        )
         self._attr_icon = _FUEL_ICON.get(fuel, "mdi:gauge")
 
 
