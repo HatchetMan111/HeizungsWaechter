@@ -6,6 +6,8 @@
 **Home Assistant Custom Integration** zur Überwachung von Gas-, Öl- und Fossil-Heizungen.  
 Funktioniert mit jedem Zigbee-Thermometer in der Messbohrung des Ofenrohrs – empfohlen: **SONOFF SNZB-02LD IP65**.
 
+![HeizungsWächter Lovelace-Card](docs/preview.png)
+
 ---
 
 ## ✨ Funktionen
@@ -18,7 +20,7 @@ Funktioniert mit jedem Zigbee-Thermometer in der Messbohrung des Ofenrohrs – e
 | ⏱️ Laufzeit Heute / Monat / Gesamt | min/h | Akkumulierte Brennerlaufzeit |
 | ⚡ Verbrauch Heute / Monat / Gesamt | kWh | Berechneter Brennstoff-Energieverbrauch |
 | 💶 Kosten Heute / Monat / Gesamt | € | Heizkosten in Euro |
-| 🔁 Brennerstarts Heute / Monat / Gesamt | Starts | Taktungszähler |
+| 🔁 Taktungen Heute / Monat / Gesamt | – | Zähler der Brennerstarts |
 | 🛢️ Brennstoff Heute / Monat / Gesamt | L / m³ / kg | Volumen bzw. Masse je Brennstoff |
 
 ---
@@ -73,27 +75,45 @@ kein Node. Die Integration serviert die Datei unter
 
 ---
 
-## 📦 Installation via HACS
-
-### Schritt 1 – Custom Repository hinzufügen
-
-1. HACS öffnen → **Integrationen**
-2. Oben rechts auf **⋮ (drei Punkte)** klicken
-3. **"Eigene Repositories"** auswählen
-4. Folgendes eintragen:
-   - **URL:** `https://github.com/HatchetMan111/HeizungsWaechter`
-   - **Kategorie:** `Integration`
-5. **Hinzufügen** klicken
-
-### Schritt 2 – Integration installieren
-
-1. In HACS nach **"HeizungsWächter"** suchen
-2. **Herunterladen** klicken
-3. Home Assistant **neu starten**
+## 📦 Installation
 
 > **Voraussetzung:** Home Assistant **2024.12 oder neuer** (wird von HACS geprüft).
 
-### Schritt 3 – Einrichten
+Welcher Weg passt, hängt von der Home-Assistant-Version ab:
+
+| Home Assistant | Installationsweg |
+|----------------|------------------|
+| **2026.11 oder neuer** | Integrierter **Marketplace** (HACS wird nicht mehr benötigt; ab 2026.12 wird ein altes HACS beim Start migriert/entfernt) |
+| **2024.12 – 2026.10** | **HACS 2.x** |
+
+### Weg A – Marketplace (Home Assistant 2026.11+)
+
+1. In Home Assistant links in der Seitenleiste **Entdecken** (Marketplace) öffnen
+2. Oben rechts auf **Über Link hinzufügen** klicken
+3. Den Hinweisdialog bestätigen: **„Ich bin mir der Risiken bewusst und stimme zu“** anhaken → **Fortfahren**
+4. Im Dialog **Über einen GitHub-Link hinzufügen**:
+   - Falls noch keine GitHub-Verbindung besteht, **GitHub verbinden** wählen und den angezeigten Code unter `https://github.com/login/device` eingeben
+   - Als GitHub-Link `https://github.com/HatchetMan111/HeizungsWaechter` eintragen
+   - **Hinzufügen** klicken – die Kategorie wird automatisch als **Integration** erkannt
+5. Unter **Entdecken** nach **HeizungsWächter** suchen und **installieren**
+6. Home Assistant **neu starten**
+
+### Weg B – HACS (Home Assistant 2024.12 – 2026.10)
+
+1. **HACS 2.x** in Home Assistant einrichten (HACS verbindet sich beim Setup per GitHub-Device-Code mit deinem GitHub-Konto)
+2. HACS öffnen → **Integrationen**
+3. Oben rechts auf **⋮ (drei Punkte)** → **Eigene Repositories**
+4. Eintragen:
+   - **URL:** `https://github.com/HatchetMan111/HeizungsWaechter`
+   - **Kategorie:** `Integration`
+5. **Hinzufügen** klicken
+6. Nach **HeizungsWächter** suchen → **Herunterladen** → Home Assistant **neu starten**
+
+> **Hinweis:** HACS installiert immer das neueste GitHub-**Release** (nicht den `main`-Branch).
+> Das aktuelle Release ist **v1.4.0** – ältere Releases (z. B. v1.2.0) enthalten diesen Stand nicht.
+> Falls HACS noch eine alte Version anzeigt: Repository in HACS aktualisieren/refreshen und erneut herunterladen.
+
+### Integration einrichten
 
 1. **Einstellungen → Geräte & Dienste → + Integration hinzufügen**
 2. Nach **"HeizungsWächter"** suchen
@@ -101,6 +121,8 @@ kein Node. Die Integration serviert die Datei unter
 
 Der Temperatursensor lässt sich später jederzeit unter
 **Einstellungen → Geräte & Dienste → HeizungsWächter → Konfigurieren** ändern.
+Nach einem Brennstoffwechsel werden Einheit und Device-Class der Volumensensoren
+automatisch korrigiert (z. B. `L` → `m³` bei Erdgas).
 
 ---
 
@@ -128,6 +150,16 @@ Das SONOFF SNZB-02LD IP65 Thermometer wird einfach in die vorhandene Messbohrung
 
 ---
 
+## 🧪 Live-Test (31.12.2026)
+
+Getestet auf einem Proxmox-VE-Host in einem Debian-13-LXC (`ha-test`, `10.120.1.56`) mit zwei Home-Assistant-Containern:
+
+- **HA 2026.12.4 – Marketplace:** Benutzerdefiniertes Repository per GitHub-Link hinzugefügt, Kategorie `integration` automatisch erkannt, **v1.4.0** installiert, HA neu gestartet, Integration per Config-Flow eingerichtet → 18 Entitäten. Brennerzyklus simuliert (AN bei 75 °C, AUS bei 40 °C): Status, Taktungen, Laufzeit, kWh, Kosten und Volumen korrekt; Brennstoffwechsel in den Optionen (`Heizöl` → `Erdgas` → `Heizöl`) aktualisiert die Volumensensoren auf `m³ gas` bzw. `L volume`; doppelter Temperatursensor wird mit `sensor_in_use` abgelehnt. Card wurde automatisch geladen und im Dashboard live gerendert.
+- **HA 2026.10.0 – HACS 2.0.5:** Eigenes Repository hinzugefügt, Release **v1.4.0** heruntergeladen, HA neu gestartet, Integration eingerichtet → 18 Entitäten; Brennerzyklus und Card-Rendering funktionieren. HACS-Refresh vor dem Download war nötig, damit das neue Release v1.4.0 erscheint.
+- **Automatische Tests:** `pytest` mit 13 Regressionstests grün, `ruff` und `py_compile` ohne Befund.
+
+---
+
 ## 📋 Changelog
 
 ### 1.4.0
@@ -139,6 +171,7 @@ Das SONOFF SNZB-02LD IP65 Thermometer wird einfach in die vorhandene Messbohrung
 - 🐛 **Fix:** Laufende Session überlebt HA-Neustart/Reload/Options-Änderung (Startzeit + Abrechnungsstand werden persistiert, Downtime-Lücke wird nicht gezählt)
 - 🐛 **Fix:** Optionen-Flow prüft Duplikate jetzt über `data + options` (vorher konnten zwei Instanzen nach Sensorwechsel denselben Sensor überwachen); Sensor-Existenz wird auch in den Optionen geprüft
 - 🐛 **Fix:** Options-Änderungen laden die Integration neu, damit Einheit/Name/Device-Class der Verbrauchssensoren und das Geräte-Modell aktualisiert werden
+- 🐛 **Fix:** Nach einem Brennstoffwechsel in den Optionen werden Einheit und Device-Class der Volumensensoren in der Entity-Registry zurückgesetzt (vorher blieben z. B. `418 L` statt `0,418 m³` bei Erdgas stehen)
 - 🐛 **Fix:** °F-/Kelvin-Quellsensoren werden für Schwellwert, Gauge und Temperatursensor korrekt nach °C umgerechnet
 - 🐛 **Fix:** Timer-Lücke beim Session-Ticker, leeres `entities:`-Mapping, Rundung „60 min" und doppeltes Laden der Card abgesichert
 - ✨ **Dev/HACS:** Entity-Namen über `has_entity_name` + Übersetzungen (DE/EN), `config_entry_only_config_schema`, korrekte Device-Classes für Volumen/Masse, Brand-Icons, `LICENSE`, `integration_type: device`, Mindestversion HA 2024.12, `hacs.json` bereinigt (unzulässiges `description`-Feld entfernt)
