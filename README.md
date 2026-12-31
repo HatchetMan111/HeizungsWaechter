@@ -91,6 +91,8 @@ kein Node. Die Integration serviert die Datei unter
 2. **Herunterladen** klicken
 3. Home Assistant **neu starten**
 
+> **Voraussetzung:** Home Assistant **2024.12 oder neuer** (wird von HACS geprüft).
+
 ### Schritt 3 – Einrichten
 
 1. **Einstellungen → Geräte & Dienste → + Integration hinzufügen**
@@ -128,6 +130,20 @@ Das SONOFF SNZB-02LD IP65 Thermometer wird einfach in die vorhandene Messbohrung
 
 ## 📋 Changelog
 
+### 1.4.0
+- 🐛 **Kritischer Fix:** `Store.async_delay_save` ist synchron – der bisherige `async_create_task`-Aufruf warf bei jedem Schreibvorgang einen `TypeError` und konnte Zustandswechsel/Sensor-Updates abbrechen
+- 🐛 **Kritischer Fix Card:** Auto-Erkennung nutzte den nicht existierenden WebSocket-Befehl `config/entities/get` → jetzt `config/entity_registry/list`; Card findet Geräte wieder automatisch
+- 🐛 **Fix:** Kosten-Sensoren auf `state_class: total` mit `last_reset` umgestellt (für `device_class: monetary` war `total_increasing` unzulässig und erzeugte HA-Warnungen)
+- 🐛 **Fix:** Tages-/Monats-Rollover teilt eine laufende Brennersession korrekt an Mitternacht bzw. Monatsgrenze (Laufzeit vor Mitternacht fiel vorher komplett in den neuen Tag)
+- 🐛 **Fix:** Sensor-Ausfall (`unavailable`/`unknown`) zählt die Offline-Zeit nicht mehr als Laufzeit; Status-/Temperatursensor werden währenddessen als `unavailable` markiert (Card zeigt „Sensor offline"), nach Rückkehr kein Phantom-Brennerstart
+- 🐛 **Fix:** Laufende Session überlebt HA-Neustart/Reload/Options-Änderung (Startzeit + Abrechnungsstand werden persistiert, Downtime-Lücke wird nicht gezählt)
+- 🐛 **Fix:** Optionen-Flow prüft Duplikate jetzt über `data + options` (vorher konnten zwei Instanzen nach Sensorwechsel denselben Sensor überwachen); Sensor-Existenz wird auch in den Optionen geprüft
+- 🐛 **Fix:** Options-Änderungen laden die Integration neu, damit Einheit/Name/Device-Class der Verbrauchssensoren und das Geräte-Modell aktualisiert werden
+- 🐛 **Fix:** °F-/Kelvin-Quellsensoren werden für Schwellwert, Gauge und Temperatursensor korrekt nach °C umgerechnet
+- 🐛 **Fix:** Timer-Lücke beim Session-Ticker, leeres `entities:`-Mapping, Rundung „60 min" und doppeltes Laden der Card abgesichert
+- ✨ **Dev/HACS:** Entity-Namen über `has_entity_name` + Übersetzungen (DE/EN), `config_entry_only_config_schema`, korrekte Device-Classes für Volumen/Masse, Brand-Icons, `LICENSE`, `integration_type: device`, Mindestversion HA 2024.12, `hacs.json` bereinigt (unzulässiges `description`-Feld entfernt)
+- ✨ **UI:** überarbeitete Card (Hero-Temperatur, Gauge mit ARIA, Brennstoff-Fußzeile Heute/Monat/Gesamt, DE/EN-Texte, Fokus-Styles, bessere responsive Darstellung); rendert nur noch bei relevanten Entity-Änderungen (kein Re-Render bei jedem HA-State-Update)
+
 ### 1.3.1
 - 🐛 **Fix Card:** Laufzeit-Rundung „1 h 60 min" → korrekt „2 h 0 min"
 - 🐛 **Fix Card:** Sekundentakt läuft nur noch bei brennendem Brenner (weniger Re-Renders), Intl-Formatter werden gecacht
@@ -155,4 +171,4 @@ Das SONOFF SNZB-02LD IP65 Thermometer wird einfach in die vorhandene Messbohrung
 
 ## 📄 Lizenz
 
-MIT License – © 2024 [HatchetMan111](https://github.com/HatchetMan111)
+MIT License – © 2024–2026 [HatchetMan111](https://github.com/HatchetMan111)

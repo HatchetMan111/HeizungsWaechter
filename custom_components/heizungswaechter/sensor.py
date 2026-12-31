@@ -1,7 +1,7 @@
 """Sensor-Plattform für HeizungsWächter – 18 Entitäten."""
 from __future__ import annotations
 
-import logging
+from datetime import datetime
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -14,6 +14,7 @@ from homeassistant.const import UnitOfEnergy, UnitOfTime
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_BURNER_POWER_KW,
@@ -21,15 +22,13 @@ from .const import (
     CONF_FUEL_PRICE_PER_KWH,
     CONF_FUEL_TYPE,
     CONF_TEMP_THRESHOLD,
+    DEFAULT_FUEL_TYPE,
     DOMAIN,
-    VERSION,
     FUEL_TYPES,
     FUEL_UNIT,
-    FUEL_GAS_TYPES,
+    VERSION,
 )
 from .coordinator import HeizungsWaechterCoordinator
-
-_LOGGER = logging.getLogger(__name__)
 
 
 async def async_setup_entry(
@@ -38,69 +37,84 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     coordinator: HeizungsWaechterCoordinator = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities([
-        # Status & Temperatur
-        StatusSensor(coordinator, entry),
-        TemperaturSensor(coordinator, entry),
-        # Laufzeit
-        AktuelleLaufzeitSensor(coordinator, entry),
-        LaufzeitHeuteSensor(coordinator, entry),
-        LaufzeitMonatSensor(coordinator, entry),
-        LaufzeitGesamtSensor(coordinator, entry),
-        # Energie (kWh)
-        KwhHeuteSensor(coordinator, entry),
-        KwhMonatSensor(coordinator, entry),
-        KwhGesamtSensor(coordinator, entry),
-        # Kosten
-        KostenHeuteSensor(coordinator, entry),
-        KostenMonatSensor(coordinator, entry),
-        KostenGesamtSensor(coordinator, entry),
-        # Taktungen
-        TaktungenHeuteSensor(coordinator, entry),
-        TaktungenMonatSensor(coordinator, entry),
-        TaktungenGesamtSensor(coordinator, entry),
-        # Volumen / Masse (m³, L oder kg)
-        VolumenHeuteSensor(coordinator, entry),
-        VolumenMonatSensor(coordinator, entry),
-        VolumenGesamtSensor(coordinator, entry),
-    ])
+    async_add_entities(
+        [
+            # Status & Temperatur
+            StatusSensor(coordinator, entry),
+            TemperaturSensor(coordinator, entry),
+            # Laufzeit
+            AktuelleLaufzeitSensor(coordinator, entry),
+            LaufzeitHeuteSensor(coordinator, entry),
+            LaufzeitMonatSensor(coordinator, entry),
+            LaufzeitGesamtSensor(coordinator, entry),
+            # Energie (kWh)
+            KwhHeuteSensor(coordinator, entry),
+            KwhMonatSensor(coordinator, entry),
+            KwhGesamtSensor(coordinator, entry),
+            # Kosten
+            KostenHeuteSensor(coordinator, entry),
+            KostenMonatSensor(coordinator, entry),
+            KostenGesamtSensor(coordinator, entry),
+            # Taktungen
+            TaktungenHeuteSensor(coordinator, entry),
+            TaktungenMonatSensor(coordinator, entry),
+            TaktungenGesamtSensor(coordinator, entry),
+            # Volumen / Masse (m³, L oder kg)
+            VolumenHeuteSensor(coordinator, entry),
+            VolumenMonatSensor(coordinator, entry),
+            VolumenGesamtSensor(coordinator, entry),
+        ]
+    )
 
 
 # ── Hilfsfunktionen ───────────────────────────────────────────────────────────
 
+def _merged(entry: ConfigEntry) -> dict:
+    return {**entry.data, **entry.options}
+
+
+def _fuel(entry: ConfigEntry) -> str:
+    return str(_merged(entry).get(CONF_FUEL_TYPE, DEFAULT_FUEL_TYPE))
+
+
 def _device(entry: ConfigEntry) -> DeviceInfo:
-    cfg = {**entry.data, **entry.options}
+    fuel = _fuel(entry)
     return DeviceInfo(
         identifiers={(DOMAIN, entry.entry_id)},
         name=entry.title,
         manufacturer="HeizungsWächter",
-        model=FUEL_TYPES.get(cfg.get(CONF_FUEL_TYPE, "heizoel"), "Fossil"),
+        model=FUEL_TYPES.get(fuel, "Fossil"),
         sw_version=VERSION,
     )
 
 
-def _fuel(entry: ConfigEntry) -> str:
-    cfg = {**entry.data, **entry.options}
-    return cfg.get(CONF_FUEL_TYPE, "heizoel")
+def _period_start(month: bool = False) -> datetime:
+    now = dt_util.now()
+    if month:
+        return now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    return now.replace(hour=0, minute=0, second=0, microsecond=0)
 
 
 # ── Basis-Klasse ──────────────────────────────────────────────────────────────
 
 class _Base(SensorEntity):
     _attr_should_poll = False
+    _attr_has_entity_name = True
 
     def __init__(
         self,
         coordinator: HeizungsWaechterCoordinator,
         entry: ConfigEntry,
-        unique_suffix: str,
+        suffix: str,
     ) -> None:
-        self._c     = coordinator
+        self._c = coordinator
         self._entry = entry
-        self._attr_unique_id   = f"{entry.entry_id}_{unique_suffix}"
+        self._attr_unique_id = f"{entry.entry_id}_{suffix}"
+        self._attr_translation_key = suffix
         self._attr_device_info = _device(entry)
 
     async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
         self.async_on_remove(
             self.hass.bus.async_listen(
                 f"{DOMAIN}_updated_{self._entry.entry_id}",
@@ -116,13 +130,16 @@ class _Base(SensorEntity):
 # ── Status ────────────────────────────────────────────────────────────────────
 
 class StatusSensor(_Base):
-    _attr_name          = "Brenner Status"
-    _attr_icon          = "mdi:fire"
-    _attr_device_class  = SensorDeviceClass.ENUM
-    _attr_options       = ["AN", "AUS"]
+    _attr_icon = "mdi:fire"
+    _attr_device_class = SensorDeviceClass.ENUM
 
     def __init__(self, c, e):
         super().__init__(c, e, "status")
+        self._attr_options = ["AN", "AUS"]
+
+    @property
+    def available(self) -> bool:
+        return self._c.source_available
 
     @property
     def native_value(self) -> str:
@@ -130,46 +147,46 @@ class StatusSensor(_Base):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        cfg = {**self._entry.data, **self._entry.options}
+        cfg = _merged(self._entry)
+        fuel = str(cfg.get(CONF_FUEL_TYPE, DEFAULT_FUEL_TYPE))
         return {
-            "schwellwert_°C":       cfg.get(CONF_TEMP_THRESHOLD),
-            "brennerleistung_kW":   cfg.get(CONF_BURNER_POWER_KW),
-            "brennstoff":           FUEL_TYPES.get(cfg.get(CONF_FUEL_TYPE, ""), ""),
-            "wirkungsgrad_%":       cfg.get(CONF_EFFICIENCY),
-            "preis_€_pro_kWh":      cfg.get(CONF_FUEL_PRICE_PER_KWH),
+            "schwellwert_c": cfg.get(CONF_TEMP_THRESHOLD),
+            "brennerleistung_kw": cfg.get(CONF_BURNER_POWER_KW),
+            "brennstoff": FUEL_TYPES.get(fuel, ""),
+            "brennstoff_einheit": FUEL_UNIT.get(fuel, ""),
+            "wirkungsgrad": cfg.get(CONF_EFFICIENCY),
+            "preis_pro_kwh": cfg.get(CONF_FUEL_PRICE_PER_KWH),
         }
 
 
 class TemperaturSensor(_Base):
-    _attr_name                     = "Ofenrohr Temperatur"
-    _attr_device_class             = SensorDeviceClass.TEMPERATURE
+    _attr_device_class = SensorDeviceClass.TEMPERATURE
     _attr_native_unit_of_measurement = "°C"
-    _attr_state_class              = SensorStateClass.MEASUREMENT
-    _attr_icon                     = "mdi:thermometer-high"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_icon = "mdi:thermometer-high"
 
     def __init__(self, c, e):
         super().__init__(c, e, "temperatur")
 
     @property
+    def available(self) -> bool:
+        return self._c.source_available
+
+    @property
     def native_value(self) -> float | None:
-        s = self.hass.states.get(self._c.sensor_entity_id)
-        if s and s.state not in ("unknown", "unavailable"):
-            try:
-                return round(float(s.state), 1)
-            except ValueError:
-                pass
-        return None
+        value = self._c.read_sensor_temp()
+        return round(value, 1) if value is not None else None
 
 
 # ── Laufzeit ──────────────────────────────────────────────────────────────────
 
 class AktuelleLaufzeitSensor(_Base):
-    _attr_name                       = "Aktuelle Laufzeit"
     _attr_native_unit_of_measurement = UnitOfTime.MINUTES
-    _attr_state_class                = SensorStateClass.MEASUREMENT
-    _attr_icon                       = "mdi:timer-play"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_icon = "mdi:timer-play"
 
-    def __init__(self, c, e): super().__init__(c, e, "laufzeit_aktuell")
+    def __init__(self, c, e):
+        super().__init__(c, e, "laufzeit_aktuell")
 
     @property
     def native_value(self) -> float:
@@ -177,12 +194,12 @@ class AktuelleLaufzeitSensor(_Base):
 
 
 class LaufzeitHeuteSensor(_Base):
-    _attr_name                       = "Laufzeit Heute"
     _attr_native_unit_of_measurement = UnitOfTime.MINUTES
-    _attr_state_class                = SensorStateClass.TOTAL_INCREASING
-    _attr_icon                       = "mdi:timer-outline"
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_icon = "mdi:timer-outline"
 
-    def __init__(self, c, e): super().__init__(c, e, "laufzeit_heute")
+    def __init__(self, c, e):
+        super().__init__(c, e, "laufzeit_heute")
 
     @property
     def native_value(self) -> float:
@@ -190,12 +207,12 @@ class LaufzeitHeuteSensor(_Base):
 
 
 class LaufzeitMonatSensor(_Base):
-    _attr_name                       = "Laufzeit Monat"
     _attr_native_unit_of_measurement = UnitOfTime.HOURS
-    _attr_state_class                = SensorStateClass.TOTAL_INCREASING
-    _attr_icon                       = "mdi:timer-outline"
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_icon = "mdi:timer-outline"
 
-    def __init__(self, c, e): super().__init__(c, e, "laufzeit_monat")
+    def __init__(self, c, e):
+        super().__init__(c, e, "laufzeit_monat")
 
     @property
     def native_value(self) -> float:
@@ -203,12 +220,12 @@ class LaufzeitMonatSensor(_Base):
 
 
 class LaufzeitGesamtSensor(_Base):
-    _attr_name                       = "Laufzeit Gesamt"
     _attr_native_unit_of_measurement = UnitOfTime.HOURS
-    _attr_state_class                = SensorStateClass.TOTAL_INCREASING
-    _attr_icon                       = "mdi:timer-sand"
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_icon = "mdi:timer-sand"
 
-    def __init__(self, c, e): super().__init__(c, e, "laufzeit_gesamt")
+    def __init__(self, c, e):
+        super().__init__(c, e, "laufzeit_gesamt")
 
     @property
     def native_value(self) -> float:
@@ -218,13 +235,13 @@ class LaufzeitGesamtSensor(_Base):
 # ── Energie (kWh) ─────────────────────────────────────────────────────────────
 
 class KwhHeuteSensor(_Base):
-    _attr_name                       = "Verbrauch Heute kWh"
-    _attr_device_class               = SensorDeviceClass.ENERGY
+    _attr_device_class = SensorDeviceClass.ENERGY
     _attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
-    _attr_state_class                = SensorStateClass.TOTAL_INCREASING
-    _attr_icon                       = "mdi:lightning-bolt"
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_icon = "mdi:lightning-bolt"
 
-    def __init__(self, c, e): super().__init__(c, e, "kwh_heute")
+    def __init__(self, c, e):
+        super().__init__(c, e, "kwh_heute")
 
     @property
     def native_value(self) -> float:
@@ -232,13 +249,13 @@ class KwhHeuteSensor(_Base):
 
 
 class KwhMonatSensor(_Base):
-    _attr_name                       = "Verbrauch Monat kWh"
-    _attr_device_class               = SensorDeviceClass.ENERGY
+    _attr_device_class = SensorDeviceClass.ENERGY
     _attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
-    _attr_state_class                = SensorStateClass.TOTAL_INCREASING
-    _attr_icon                       = "mdi:lightning-bolt"
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_icon = "mdi:lightning-bolt"
 
-    def __init__(self, c, e): super().__init__(c, e, "kwh_monat")
+    def __init__(self, c, e):
+        super().__init__(c, e, "kwh_monat")
 
     @property
     def native_value(self) -> float:
@@ -246,13 +263,13 @@ class KwhMonatSensor(_Base):
 
 
 class KwhGesamtSensor(_Base):
-    _attr_name                       = "Verbrauch Gesamt kWh"
-    _attr_device_class               = SensorDeviceClass.ENERGY
+    _attr_device_class = SensorDeviceClass.ENERGY
     _attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
-    _attr_state_class                = SensorStateClass.TOTAL_INCREASING
-    _attr_icon                       = "mdi:lightning-bolt"
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_icon = "mdi:lightning-bolt"
 
-    def __init__(self, c, e): super().__init__(c, e, "kwh_gesamt")
+    def __init__(self, c, e):
+        super().__init__(c, e, "kwh_gesamt")
 
     @property
     def native_value(self) -> float:
@@ -260,43 +277,53 @@ class KwhGesamtSensor(_Base):
 
 
 # ── Kosten ────────────────────────────────────────────────────────────────────
+# MONETARY erlaubt nur state_class TOTAL (nicht TOTAL_INCREASING); für die
+# Tages-/Monatssensoren liefert last_reset den Periodenbeginn.
 
 class KostenHeuteSensor(_Base):
-    _attr_name                       = "Kosten Heute"
-    _attr_device_class               = SensorDeviceClass.MONETARY
+    _attr_device_class = SensorDeviceClass.MONETARY
     _attr_native_unit_of_measurement = "EUR"
-    _attr_state_class                = SensorStateClass.TOTAL_INCREASING
-    _attr_icon                       = "mdi:currency-eur"
+    _attr_state_class = SensorStateClass.TOTAL
+    _attr_icon = "mdi:currency-eur"
 
-    def __init__(self, c, e): super().__init__(c, e, "kosten_heute")
+    def __init__(self, c, e):
+        super().__init__(c, e, "kosten_heute")
 
     @property
     def native_value(self) -> float:
         return round(self._c.cost_today, 4)
 
+    @property
+    def last_reset(self) -> datetime | None:
+        return _period_start()
+
 
 class KostenMonatSensor(_Base):
-    _attr_name                       = "Kosten Monat"
-    _attr_device_class               = SensorDeviceClass.MONETARY
+    _attr_device_class = SensorDeviceClass.MONETARY
     _attr_native_unit_of_measurement = "EUR"
-    _attr_state_class                = SensorStateClass.TOTAL_INCREASING
-    _attr_icon                       = "mdi:currency-eur"
+    _attr_state_class = SensorStateClass.TOTAL
+    _attr_icon = "mdi:currency-eur"
 
-    def __init__(self, c, e): super().__init__(c, e, "kosten_monat")
+    def __init__(self, c, e):
+        super().__init__(c, e, "kosten_monat")
 
     @property
     def native_value(self) -> float:
         return round(self._c.cost_month, 2)
 
+    @property
+    def last_reset(self) -> datetime | None:
+        return _period_start(month=True)
+
 
 class KostenGesamtSensor(_Base):
-    _attr_name                       = "Kosten Gesamt"
-    _attr_device_class               = SensorDeviceClass.MONETARY
+    _attr_device_class = SensorDeviceClass.MONETARY
     _attr_native_unit_of_measurement = "EUR"
-    _attr_state_class                = SensorStateClass.TOTAL_INCREASING
-    _attr_icon                       = "mdi:currency-eur"
+    _attr_state_class = SensorStateClass.TOTAL
+    _attr_icon = "mdi:currency-eur"
 
-    def __init__(self, c, e): super().__init__(c, e, "kosten_gesamt")
+    def __init__(self, c, e):
+        super().__init__(c, e, "kosten_gesamt")
 
     @property
     def native_value(self) -> float:
@@ -306,12 +333,11 @@ class KostenGesamtSensor(_Base):
 # ── Taktungen ─────────────────────────────────────────────────────────────────
 
 class TaktungenHeuteSensor(_Base):
-    _attr_name                       = "Brennerstarts Heute"
-    _attr_native_unit_of_measurement = "Starts"
-    _attr_state_class                = SensorStateClass.TOTAL_INCREASING
-    _attr_icon                       = "mdi:counter"
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_icon = "mdi:counter"
 
-    def __init__(self, c, e): super().__init__(c, e, "taktungen_heute")
+    def __init__(self, c, e):
+        super().__init__(c, e, "taktungen_heute")
 
     @property
     def native_value(self) -> int:
@@ -319,12 +345,11 @@ class TaktungenHeuteSensor(_Base):
 
 
 class TaktungenMonatSensor(_Base):
-    _attr_name                       = "Brennerstarts Monat"
-    _attr_native_unit_of_measurement = "Starts"
-    _attr_state_class                = SensorStateClass.TOTAL_INCREASING
-    _attr_icon                       = "mdi:counter"
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_icon = "mdi:counter"
 
-    def __init__(self, c, e): super().__init__(c, e, "taktungen_monat")
+    def __init__(self, c, e):
+        super().__init__(c, e, "taktungen_monat")
 
     @property
     def native_value(self) -> int:
@@ -332,12 +357,11 @@ class TaktungenMonatSensor(_Base):
 
 
 class TaktungenGesamtSensor(_Base):
-    _attr_name                       = "Brennerstarts Gesamt"
-    _attr_native_unit_of_measurement = "Starts"
-    _attr_state_class                = SensorStateClass.TOTAL_INCREASING
-    _attr_icon                       = "mdi:counter"
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_icon = "mdi:counter"
 
-    def __init__(self, c, e): super().__init__(c, e, "taktungen_gesamt")
+    def __init__(self, c, e):
+        super().__init__(c, e, "taktungen_gesamt")
 
     @property
     def native_value(self) -> int:
@@ -346,66 +370,53 @@ class TaktungenGesamtSensor(_Base):
 
 # ── Volumen / Masse ───────────────────────────────────────────────────────────
 
-def _vol_unit(entry: ConfigEntry) -> str:
-    return FUEL_UNIT.get(_fuel(entry), "L")
+_FUEL_DEVICE_CLASS = {
+    "heizoel": SensorDeviceClass.VOLUME,
+    "erdgas": SensorDeviceClass.GAS,
+    "fluessiggas": SensorDeviceClass.WEIGHT,
+    "pellets": SensorDeviceClass.WEIGHT,
+}
+
+_FUEL_ICON = {
+    "heizoel": "mdi:barrel",
+    "erdgas": "mdi:meter-gas",
+    "fluessiggas": "mdi:propane-tank",
+    "pellets": "mdi:sack",
+}
 
 
-def _vol_device_class(entry: ConfigEntry) -> SensorDeviceClass | None:
-    """Erdgas → device_class GAS (m³) für Energie-Dashboard."""
-    return SensorDeviceClass.GAS if _fuel(entry) in FUEL_GAS_TYPES else None
-
-
-def _vol_icon(entry: ConfigEntry) -> str:
-    return {
-        "heizoel":     "mdi:barrel",
-        "erdgas":      "mdi:meter-gas",
-        "fluessiggas": "mdi:propane-tank",
-        "pellets":     "mdi:sack",
-    }.get(_fuel(entry), "mdi:gauge")
-
-
-class VolumenHeuteSensor(_Base):
+class _VolumeBase(_Base):
     _attr_state_class = SensorStateClass.TOTAL_INCREASING
 
+    def __init__(self, c, e, suffix: str):
+        super().__init__(c, e, suffix)
+        fuel = _fuel(e)
+        self._attr_native_unit_of_measurement = FUEL_UNIT.get(fuel, "L")
+        self._attr_device_class = _FUEL_DEVICE_CLASS.get(fuel)
+        self._attr_icon = _FUEL_ICON.get(fuel, "mdi:gauge")
+
+
+class VolumenHeuteSensor(_VolumeBase):
     def __init__(self, c, e):
         super().__init__(c, e, "volumen_heute")
-        unit = _vol_unit(e)
-        self._attr_name                       = f"Verbrauch Heute {unit}"
-        self._attr_native_unit_of_measurement = unit
-        self._attr_device_class               = _vol_device_class(e)
-        self._attr_icon                       = _vol_icon(e)
 
     @property
     def native_value(self) -> float:
         return round(self._c.volume_today, 3)
 
 
-class VolumenMonatSensor(_Base):
-    _attr_state_class = SensorStateClass.TOTAL_INCREASING
-
+class VolumenMonatSensor(_VolumeBase):
     def __init__(self, c, e):
         super().__init__(c, e, "volumen_monat")
-        unit = _vol_unit(e)
-        self._attr_name                       = f"Verbrauch Monat {unit}"
-        self._attr_native_unit_of_measurement = unit
-        self._attr_device_class               = _vol_device_class(e)
-        self._attr_icon                       = _vol_icon(e)
 
     @property
     def native_value(self) -> float:
         return round(self._c.volume_month, 3)
 
 
-class VolumenGesamtSensor(_Base):
-    _attr_state_class = SensorStateClass.TOTAL_INCREASING
-
+class VolumenGesamtSensor(_VolumeBase):
     def __init__(self, c, e):
         super().__init__(c, e, "volumen_gesamt")
-        unit = _vol_unit(e)
-        self._attr_name                       = f"Verbrauch Gesamt {unit}"
-        self._attr_native_unit_of_measurement = unit
-        self._attr_device_class               = _vol_device_class(e)
-        self._attr_icon                       = _vol_icon(e)
 
     @property
     def native_value(self) -> float:

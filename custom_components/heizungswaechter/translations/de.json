@@ -14,16 +14,17 @@
           "efficiency": "Wirkungsgrad (%)"
         },
         "data_description": {
-          "temperature_sensor": "Wähle den Sensor der im Ofenrohr sitzt",
-          "temp_threshold": "Ab dieser Temperatur gilt die Heizung als AN (empfohlen: 60°C)",
+          "temperature_sensor": "Wähle den Sensor, der im Ofenrohr sitzt",
+          "temp_threshold": "Ab dieser Temperatur gilt die Heizung als AN (empfohlen: 60 °C)",
           "burner_power_kw": "Steht auf dem Typenschild des Brenners",
           "fuel_price_per_kwh": "Heizöl ~0,10 €/kWh | Erdgas ~0,08 €/kWh",
-          "efficiency": "Aus dem letzten Wartungsprotokoll, ca. 85%"
+          "efficiency": "Aus dem letzten Wartungsprotokoll, ca. 85 %"
         }
       }
     },
     "error": {
-      "sensor_not_found": "Sensor nicht gefunden – bitte einen aktiven Temperatursensor wählen"
+      "sensor_not_found": "Sensor nicht gefunden – bitte einen aktiven Temperatursensor wählen",
+      "sensor_in_use": "Dieser Sensor wird bereits von einer anderen HeizungsWächter-Instanz verwendet"
     },
     "abort": {
       "already_configured": "Dieser Sensor wird bereits überwacht"
@@ -42,12 +43,75 @@
           "efficiency": "Wirkungsgrad (%)"
         },
         "data_description": {
-          "temperature_sensor": "Sensor der im Ofenrohr sitzt – kann nachträglich geändert werden"
+          "temperature_sensor": "Sensor, der im Ofenrohr sitzt – kann nachträglich geändert werden",
+          "temp_threshold": "Ab dieser Temperatur gilt die Heizung als AN (empfohlen: 60 °C)",
+          "burner_power_kw": "Steht auf dem Typenschild des Brenners",
+          "fuel_price_per_kwh": "Heizöl ~0,10 €/kWh | Erdgas ~0,08 €/kWh",
+          "efficiency": "Aus dem letzten Wartungsprotokoll, ca. 85 %"
         }
       }
     },
     "error": {
+      "sensor_not_found": "Sensor nicht gefunden – bitte einen aktiven Temperatursensor wählen",
       "sensor_in_use": "Dieser Sensor wird bereits von einer anderen HeizungsWächter-Instanz verwendet"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "status": {
+        "name": "Brenner-Status"
+      },
+      "temperatur": {
+        "name": "Ofenrohr-Temperatur"
+      },
+      "laufzeit_aktuell": {
+        "name": "Aktuelle Laufzeit"
+      },
+      "laufzeit_heute": {
+        "name": "Laufzeit Heute"
+      },
+      "laufzeit_monat": {
+        "name": "Laufzeit Monat"
+      },
+      "laufzeit_gesamt": {
+        "name": "Laufzeit Gesamt"
+      },
+      "kwh_heute": {
+        "name": "Energie Heute"
+      },
+      "kwh_monat": {
+        "name": "Energie Monat"
+      },
+      "kwh_gesamt": {
+        "name": "Energie Gesamt"
+      },
+      "kosten_heute": {
+        "name": "Kosten Heute"
+      },
+      "kosten_monat": {
+        "name": "Kosten Monat"
+      },
+      "kosten_gesamt": {
+        "name": "Kosten Gesamt"
+      },
+      "taktungen_heute": {
+        "name": "Brennerstarts Heute"
+      },
+      "taktungen_monat": {
+        "name": "Brennerstarts Monat"
+      },
+      "taktungen_gesamt": {
+        "name": "Brennerstarts Gesamt"
+      },
+      "volumen_heute": {
+        "name": "Brennstoff Heute"
+      },
+      "volumen_monat": {
+        "name": "Brennstoff Monat"
+      },
+      "volumen_gesamt": {
+        "name": "Brennstoff Gesamt"
+      }
     }
   }
 }

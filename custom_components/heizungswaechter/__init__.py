@@ -8,14 +8,18 @@ from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.config_validation import config_entry_only_config_schema
+from homeassistant.helpers.typing import ConfigType
 
-from .const import DOMAIN, PLATFORMS, VERSION
+from .const import CONF_TEMPERATURE_SENSOR, DOMAIN, PLATFORMS, VERSION
 from .coordinator import HeizungsWaechterCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
 CARD_FILENAME = "heizungswaechter-card.js"
 CARD_URL = f"/heizungswaechter/{CARD_FILENAME}"
+
+CONFIG_SCHEMA = config_entry_only_config_schema(DOMAIN)
 
 
 async def _async_register_card(hass: HomeAssistant) -> None:
@@ -27,24 +31,34 @@ async def _async_register_card(hass: HomeAssistant) -> None:
         _LOGGER.warning("Card-Datei %s nicht gefunden – Frontend-Card deaktiviert", card_file)
         return
     await hass.http.async_register_static_paths(
-        [StaticPathConfig(CARD_URL, str(card_file))]
+        [StaticPathConfig(CARD_URL, str(card_file), cache_headers=True)]
     )
     add_extra_js_url(hass, f"{CARD_URL}?v={VERSION}")
     hass.data[f"{DOMAIN}_card_registered"] = True
     _LOGGER.debug("HeizungsWächter-Card unter %s registriert", CARD_URL)
 
 
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Integration einmalig einrichten (Card-Ressource registrieren)."""
+    hass.data.setdefault(DOMAIN, {})
+    await _async_register_card(hass)
+    return True
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up HeizungsWächter from a config entry."""
     hass.data.setdefault(DOMAIN, {})
 
+    # Fallback, falls async_setup nicht gelaufen ist (z. B. Reload).
     await _async_register_card(hass)
 
     coordinator = HeizungsWaechterCoordinator(hass, entry)
     await coordinator.async_setup()
     hass.data[DOMAIN][entry.entry_id] = coordinator
 
-    # Re-init coordinator when options change
+    # Bei Options-Änderungen den ganzen Entry neu laden: so werden auch
+    # Einheit/Name/Device-Class der Verbrauchssensoren und das Device-Model
+    # aktualisiert und die laufende Session bleibt über den Store erhalten.
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -54,19 +68,30 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload a config entry."""
-    coordinator: HeizungsWaechterCoordinator = hass.data[DOMAIN].pop(entry.entry_id, None)
-    if coordinator:
-        await coordinator.async_teardown()
-
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unload_ok:
+        coordinator: HeizungsWaechterCoordinator | None = hass.data.get(
+            DOMAIN, {}
+        ).pop(entry.entry_id, None)
+        if coordinator:
+            await coordinator.async_teardown()
+    return unload_ok
 
 
 async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Handle options update – reload coordinator config."""
-    coordinator: HeizungsWaechterCoordinator = hass.data[DOMAIN].get(entry.entry_id)
-    if coordinator:
-        coordinator.reload_config()
-        # Sensor-Abo erneuern, falls der Temperatursensor gewechselt wurde
-        coordinator.resubscribe()
-        coordinator._schedule_save()
-        _LOGGER.info("HeizungsWächter Konfiguration aktualisiert")
+    """Options geändert – Integration neu laden."""
+    sensor = {**entry.data, **entry.options}.get(CONF_TEMPERATURE_SENSOR)
+    if sensor:
+        new_unique_id = f"{DOMAIN}_{sensor}"
+        if entry.unique_id != new_unique_id:
+            existing = hass.config_entries.async_entry_for_domain_unique_id(
+                DOMAIN, new_unique_id
+            )
+            if existing is None or existing.entry_id == entry.entry_id:
+                # Unique-ID folgt dem (änderbaren) Sensor, sonst blockiert die
+                # alte Sensor-ID später eine neue Instanz mit diesem Sensor.
+                hass.config_entries.async_update_entry(entry, unique_id=new_unique_id)
+                # async_update_entry feuert den Listener erneut – dieser
+                # Task übernimmt dann den eigentlichen Reload.
+                return
+    await hass.config_entries.async_reload(entry.entry_id)

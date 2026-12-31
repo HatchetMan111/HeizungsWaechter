@@ -23,7 +23,8 @@
       }
     },
     "error": {
-      "sensor_not_found": "Sensor not found – please select an active temperature sensor"
+      "sensor_not_found": "Sensor not found – please select an active temperature sensor",
+      "sensor_in_use": "This sensor is already used by another HeizungsWächter instance"
     },
     "abort": {
       "already_configured": "This sensor is already being monitored"
@@ -42,12 +43,75 @@
           "efficiency": "Efficiency (%)"
         },
         "data_description": {
-          "temperature_sensor": "Sensor mounted in the flue pipe – can be changed later"
+          "temperature_sensor": "Sensor mounted in the flue pipe – can be changed later",
+          "temp_threshold": "Above this temperature the burner counts as ON (recommended: 60°C)",
+          "burner_power_kw": "Nominal heat output from the boiler's rating plate",
+          "fuel_price_per_kwh": "Heating oil ~0.10 €/kWh | Natural gas ~0.08 €/kWh",
+          "efficiency": "From the last maintenance report, approx. 85%"
         }
       }
     },
     "error": {
+      "sensor_not_found": "Sensor not found – please select an active temperature sensor",
       "sensor_in_use": "This sensor is already used by another HeizungsWächter instance"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "status": {
+        "name": "Burner status"
+      },
+      "temperatur": {
+        "name": "Flue pipe temperature"
+      },
+      "laufzeit_aktuell": {
+        "name": "Current runtime"
+      },
+      "laufzeit_heute": {
+        "name": "Runtime today"
+      },
+      "laufzeit_monat": {
+        "name": "Runtime this month"
+      },
+      "laufzeit_gesamt": {
+        "name": "Total runtime"
+      },
+      "kwh_heute": {
+        "name": "Energy today"
+      },
+      "kwh_monat": {
+        "name": "Energy this month"
+      },
+      "kwh_gesamt": {
+        "name": "Total energy"
+      },
+      "kosten_heute": {
+        "name": "Cost today"
+      },
+      "kosten_monat": {
+        "name": "Cost this month"
+      },
+      "kosten_gesamt": {
+        "name": "Total cost"
+      },
+      "taktungen_heute": {
+        "name": "Burner starts today"
+      },
+      "taktungen_monat": {
+        "name": "Burner starts this month"
+      },
+      "taktungen_gesamt": {
+        "name": "Total burner starts"
+      },
+      "volumen_heute": {
+        "name": "Fuel today"
+      },
+      "volumen_monat": {
+        "name": "Fuel this month"
+      },
+      "volumen_gesamt": {
+        "name": "Total fuel"
+      }
     }
   }
 }
